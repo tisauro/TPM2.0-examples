@@ -1,0 +1,137 @@
+# Alpine Version
+ARG ALPINE_VERS=3.23.0@sha256:51183f2cfa6320055da30872f211093f9ff1d3cf06f39a0bdb212314c5dc7375
+
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# Stage #1
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+FROM alpine:$ALPINE_VERS AS build
+
+# SWTPM Versions
+ARG SWTPM_COMMIT=d41849c30e78fa3a7461e890e83da3c1be097382
+ARG LTPMS_COMMIT=4f71e9b45db1159f78d4a7886dd242c754659f20
+
+# Install build dependencies
+RUN apk add --no-cache \
+    autoconf \
+    automake \
+    bash \
+    build-base \
+    curl \
+    expect \
+    gawk \
+    gmp-dev \
+    gnutls \
+    gnutls-dev \
+    gnutls-utils \
+    json-glib-dev \
+    libseccomp-dev \
+    libtasn1-dev \
+    libtool \
+    make \
+    openssl-dev \
+    py3-cryptography \
+    py3-pip \
+    py3-setuptools \
+    py3-twisted \
+    python3 \
+    socat \
+    softhsm
+
+# Build libtpms
+RUN mkdir -p /tmp/libtpms-src \
+    && curl --tlsv1.2 -sSfL https://github.com/stefanberger/libtpms/archive/${LTPMS_COMMIT}.tar.gz | tar -C /tmp/libtpms-src --strip-components=1 -xzv \
+    && cd /tmp/libtpms-src \
+    && ./autogen.sh --prefix=/usr --libdir=/usr/lib --with-tpm2 --with-openssl \
+    && make -j$(nproc) \
+    && make -j$(nproc) install \
+    && cd - \
+    && rm -vfr /tmp/libtpms-src
+
+# Build SWTPM
+RUN mkdir -p /tmp/swtpm-src \
+    && curl --tlsv1.2 -sSfL https://github.com/stefanberger/swtpm/archive/${SWTPM_COMMIT}.tar.gz | tar -C /tmp/swtpm-src --strip-components=1 -xzv \
+    && cd /tmp/swtpm-src \
+    && ./autogen.sh --prefix=/usr --libdir=/usr/lib --with-openssl --disable-tests \
+    && make -j$(nproc) \
+    && make -j$(nproc) install \
+    && cd - \
+    && rm -vfr /tmp/swtpm-src
+
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# Stage #2
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+FROM alpine:$ALPINE_VERS
+
+# Install runtime dependencies
+RUN apk add --no-cache \
+    json-glib \
+    gmp \
+    gnutls-utils \
+    libseccomp
+
+# Copy libtpms library
+COPY --from=build \
+    /usr/lib/libtpms.so* \
+    /usr/lib/
+
+# Copy SWTPM libraries
+COPY --from=build \
+    /usr/lib/swtpm/libswtpm_libtpms.so* \
+    /usr/lib/swtpm/
+
+# Copy configuration files
+COPY --from=build \
+    /etc/swtpm* \
+    /etc/
+
+# Copy SWTPM executable
+COPY --from=build \
+    /usr/bin/swtpm* \
+    /usr/bin/
+
+
+# Create the swtpm group and user with a static ID (1000)
+RUN addgroup -g 1000 swtpm && \
+    adduser  -S -D -H -u 1000 -G swtpm swtpm && \
+    mkdir -p /var/lib/swtpm && \
+    chown -R swtpm:swtpm /var/lib/swtpm
+
+COPY --chown=swtpm ../certs/tpm/swtpm-localca/* /var/lib/swtpm-localca/
+#RUN chown -R swtpm:swtpm /var/lib/swtpm-localca
+RUN chmod 0660 /var/lib/swtpm-localca/swtpm_setup.conf && \
+    chmod 0660 /var/lib/swtpm-localca/certserial
+
+
+
+USER swtpm
+RUN swtpm_setup --tpmstate /var/lib/swtpm --create-ek-cert --create-platform-cert --tpm2 --overwrite --config /var/lib/swtpm-localca/swtpm_setup.conf --write-ek-cert-files /var/lib/swtpm
+
+#WORKDIR /var/lib/swtpm
+
+# Expose the standard TPM simulator port
+EXPOSE 2321 2322
+
+# Start SWTPM Server
+ENTRYPOINT ["/usr/bin/swtpm"]
+CMD ["socket", "--tpm2", \
+    "--server", "type=tcp,port=2321,bindaddr=0.0.0.0", \
+    "--ctrl",   "type=tcp,port=2322,bindaddr=0.0.0.0", \
+    "--flags", "not-need-init,startup-clear", \
+    "--tpmstate", "dir=/var/lib/swtpm"]
+
+
+
+
+
+
+
+# Command to start the simulator listening on all interfaces
+#CMD ["swtpm", \
+#     "socket", "--tpm2", \
+#     "--server", "type=tcp,bindaddr=0.0.0.0,port=2321", \
+#     "--ctrl", "type=tcp,bindaddr=0.0.0.0,,port=2322", \
+#     "--tpmstate", "dir=/var/lib/swtpm", \
+#     "--log", "file=/var/logs/swtpm.log", \
+#     "--log", "level=20", \
+#     "--flags", "not-need-init,startup-clear" \
+#       ]
