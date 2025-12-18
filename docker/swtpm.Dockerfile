@@ -7,8 +7,8 @@ ARG ALPINE_VERS=3.23.0@sha256:51183f2cfa6320055da30872f211093f9ff1d3cf06f39a0bdb
 FROM alpine:$ALPINE_VERS AS build
 
 # SWTPM Versions
-ARG SWTPM_COMMIT=d41849c30e78fa3a7461e890e83da3c1be097382
-ARG LTPMS_COMMIT=4f71e9b45db1159f78d4a7886dd242c754659f20
+ARG LTPMS_TAG=v0.10.1
+ARG SWTPM_TAG=v0.10.1
 
 # Install build dependencies
 RUN apk add --no-cache \
@@ -38,8 +38,8 @@ RUN apk add --no-cache \
     softhsm
 
 # Build libtpms
-RUN mkdir -p /tmp/libtpms-src \
-    && curl --tlsv1.2 -sSfL https://github.com/stefanberger/libtpms/archive/${LTPMS_COMMIT}.tar.gz | tar -C /tmp/libtpms-src --strip-components=1 -xzv \
+RUN set -o pipefail && mkdir -p /tmp/libtpms-src \
+    && curl --tlsv1.2 -sSfL https://github.com/stefanberger/libtpms/archive/refs/tags/${LTPMS_TAG}.tar.gz | tar -C /tmp/libtpms-src --strip-components=1 -xzv \
     && cd /tmp/libtpms-src \
     && ./autogen.sh --prefix=/usr --libdir=/usr/lib --with-tpm2 --with-openssl \
     && make -j$(nproc) \
@@ -48,8 +48,8 @@ RUN mkdir -p /tmp/libtpms-src \
     && rm -vfr /tmp/libtpms-src
 
 # Build SWTPM
-RUN mkdir -p /tmp/swtpm-src \
-    && curl --tlsv1.2 -sSfL https://github.com/stefanberger/swtpm/archive/${SWTPM_COMMIT}.tar.gz | tar -C /tmp/swtpm-src --strip-components=1 -xzv \
+RUN set -o pipefail && mkdir -p /tmp/swtpm-src \
+    && curl --tlsv1.2 -sSfL https://github.com/stefanberger/swtpm/archive/refs/tags/${SWTPM_TAG}.tar.gz | tar -C /tmp/swtpm-src --strip-components=1 -xzv \
     && cd /tmp/swtpm-src \
     && ./autogen.sh --prefix=/usr --libdir=/usr/lib --with-openssl --disable-tests \
     && make -j$(nproc) \
@@ -97,7 +97,7 @@ RUN addgroup -g 1000 swtpm && \
     chown -R swtpm:swtpm /var/lib/swtpm
 
 COPY --chown=swtpm ../certs/tpm/swtpm-localca/* /var/lib/swtpm-localca/
-#RUN chown -R swtpm:swtpm /var/lib/swtpm-localca
+
 RUN chmod 0660 /var/lib/swtpm-localca/swtpm_setup.conf && \
     chmod 0660 /var/lib/swtpm-localca/certserial
 
@@ -119,19 +119,3 @@ CMD ["socket", "--tpm2", \
     "--flags", "not-need-init,startup-clear", \
     "--tpmstate", "dir=/var/lib/swtpm"]
 
-
-
-
-
-
-
-# Command to start the simulator listening on all interfaces
-#CMD ["swtpm", \
-#     "socket", "--tpm2", \
-#     "--server", "type=tcp,bindaddr=0.0.0.0,port=2321", \
-#     "--ctrl", "type=tcp,bindaddr=0.0.0.0,,port=2322", \
-#     "--tpmstate", "dir=/var/lib/swtpm", \
-#     "--log", "file=/var/logs/swtpm.log", \
-#     "--log", "level=20", \
-#     "--flags", "not-need-init,startup-clear" \
-#       ]

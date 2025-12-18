@@ -5,7 +5,6 @@ ENV TPM_ABRMD_VERSION="3.0.0"
 ENV TPM_PACKAGES="wget make build-base openssl-dev json-c-dev libuuid util-linux-dev linux-headers curl-dev glib-dev"
 
 RUN apk add --no-cache \
-    --no-check-certificate \
     $TPM_PACKAGES \
     elogind-dev \
     musl-dev \
@@ -29,7 +28,7 @@ RUN \
   tar xf tpm2-tss-$TPM_TSS_VERSION.tar.gz && \
   cd tpm2-tss-$TPM_TSS_VERSION && \
   ./configure --prefix=/usr --with-crypto=ossl --disable-doxygen-doc && \
-  make -j$(nproc) all && make install && \
+  make -j"$(nproc)" all && make install && \
   cd / &&  rm -r tpm_tss-build
 
 RUN \
@@ -40,7 +39,7 @@ RUN \
   tar xf tpm2-abrmd-$TPM_ABRMD_VERSION.tar.gz && \
   cd tpm2-abrmd-$TPM_ABRMD_VERSION && \
   ./configure  && \
-  make -j$(nproc) all && make install && \
+  make -j"$(nproc)" all && make install && \
   cd / && rm -r /tpm_abrmd-build
 
 
@@ -62,7 +61,7 @@ WORKDIR /wheels
 COPY ../requirements.txt .
 RUN pip wheel -r requirements.txt --wheel-dir=/wheels
 RUN pip install --no-index --find-links=/wheels/ $(find /wheels -name "*.whl")
-RUN pip install cryptography pymodbus[serial]==3.6.8 requests==2.32.3 configobj==5.0.9 pymerkle
+
 
 
 FROM python:3.12-alpine AS base
@@ -90,10 +89,12 @@ CMD ["/bin/sh"]
 
 # use this target to run tests inside the docker container
 FROM base AS tests
+WORKDIR /app
 COPY ./requirements-dev.txt .
-COPY ./requirements.txt .
 RUN pip install --no-cache-dir --upgrade -r /requirements-dev.txt
-RUN pip install --no-cache-dir --upgrade -r /requirements.txt
 
 COPY /tests ./tests
+
+# Test command example:
+# BUILD_TARGET=tests docker compose -f docker/sm-stack-docker-compose.yml run --rm iot-app pytest /tests
 #RUN pytest /tests --junitxml=./repos/tests.xml

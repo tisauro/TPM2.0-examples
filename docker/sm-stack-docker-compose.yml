@@ -9,7 +9,7 @@ services:
     volumes:
       - ../certs/tpm/swtpm-localca:/var/lib/swtpm-localca
     healthcheck:
-      test: [ "CMD", "swtpm", "socket", "--tpmstate", "dir=/var/lib/swtpm", "--print-state" ] # Example check
+      test: ["CMD", "swtpm", "socket", "--tpmstate", "dir=/var/lib/swtpm", "--print-state"] # Example check
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,4 +35,3 @@ services:
 networks:
   tpm-net:
     driver: bridge
-
