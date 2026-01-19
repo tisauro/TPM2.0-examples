@@ -58,7 +58,7 @@ RUN mkdir -p /dlls && cp /usr/lib/libnettle* \
  /usr/lib/libtss2-tcti-swtpm.so*  /dlls
 
 WORKDIR /wheels
-COPY ../requirements.txt .
+COPY requirements.txt .
 RUN pip wheel -r requirements.txt --wheel-dir=/wheels
 RUN pip install --no-index --find-links=/wheels/ $(find /wheels -name "*.whl")
 
@@ -76,7 +76,7 @@ RUN apk update && \
     libcurl
 
 
-RUN pip install --upgrade pip
+RUN pip install --no-cache-dir --upgrade pip
 
 COPY --from=builder /wheels /wheels
 COPY --from=builder /dlls /usr/lib/

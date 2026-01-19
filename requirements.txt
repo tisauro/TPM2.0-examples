@@ -1,2 +1,2 @@
-tpm2-pytss
-cryptography
+tpm2-pytss==2.3.0
+cryptography==46.0.3
