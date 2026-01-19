@@ -1,0 +1,37 @@
+services:
+  swtpm:
+    build:
+      context: ../
+      dockerfile: docker/swtpm.Dockerfile
+    expose:
+      - "2321"
+      - "2322"
+    volumes:
+      - ../certs/tpm/swtpm-localca:/var/lib/swtpm-localca
+    healthcheck:
+      test: ["CMD", "swtpm", "socket", "--tpmstate", "dir=/var/lib/swtpm", "--print-state"] # Example check
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tpm-net
+
+  iot-app:
+    build:
+      context: ../
+      dockerfile: docker/iot.Dockerfile
+      target: ${BUILD_TARGET:-base}
+    # Make sure the swtpm service is started before the app
+    depends_on:
+      swtpm:
+        condition: service_healthy
+    networks:
+      - tpm-net
+    # Tell the app how to connect to the swtpm service
+    environment:
+      # The hostname 'swtpm' works because of Docker's internal networking
+      - 'TSS2_TCTI=swtpm:host=swtpm,port=2321'
+      - 'TSS2_LOG=tcti+all'
+networks:
+  tpm-net:
+    driver: bridge

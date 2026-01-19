@@ -1,0 +1,29 @@
+[ req ]
+# Disable prompting for DN fields
+prompt = no
+# Use the distinguished_name section defined below
+distinguished_name = ca_dn
+# Specify the hash algorithm
+default_md = sha256
+# Do not encrypt the key (since you used -nodes in your original command)
+encrypt_key = no
+# Certificate extensions for a self-signed CA (optional but recommended)
+x509_extensions = v3_ca
+
+[ ca_dn ]
+# These are the DN fields that OpenSSL will use for the certificate subject
+
+C = UK
+ST = England
+L = London
+O = My Company CA
+OU = Software TPM
+CN = Local TPM CA
+emailAddress = tpm-admin@example.com
+
+[ v3_ca ]
+# These extensions are critical for a CA certificate
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always,issuer
+basicConstraints = critical, CA:true
+keyUsage = critical, digitalSignature, keyEncipherment, keyCertSign, cRLSign
